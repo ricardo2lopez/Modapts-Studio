@@ -65,7 +65,7 @@ button.glcode:hover,button.glcode.on{background:var(--panel2)}button.glcode.on{o
 <body>
 <div class="wrap">
 <header>
-  <div><h1><b>MODAPTS</b> - World Class Manufacturing Studio <span id="appVer" style="font-size:14px;font-weight:600;opacity:.7;vertical-align:middle">v1.9.0</span></h1><div class="sub" data-t="sub"></div></div>
+  <div><h1><b>MODAPTS</b> - World Class Manufacturing Studio <span id="appVer" style="font-size:14px;font-weight:600;opacity:.7;vertical-align:middle">v1.9.1</span></h1><div class="sub" data-t="sub"></div></div>
   <div class="row"><button class="sm" id="langBtn" title="Idioma / Language">EN</button><button class="sm" id="theme" data-t="theme"></button></div>
 </header>
 
@@ -2605,9 +2605,12 @@ async function mlPick(id){const s=sessions.find(x=>x.id===id)||null;ML_UI.s=s;ML
   if(!s){$('#mlSessInfo').textContent='';mlVideo(null);mlRender();return;}
   try{await ensureRaw(s);}catch(e){}
   if(!s.raw){$('#mlSessInfo').textContent=L('Esta sesión no trae los cuadros de las manos: no se puede revisar.','This session has no hand frames: it cannot be reviewed.');ML_UI.s=null;mlRender();return;}
-  mlBuild();try{window.__replay.load(s);}catch(e){}
+  await mlPullCentral(s);mlBuild();try{window.__replay.load(s);}catch(e){}
   {const ns=ML_UI.items.filter(x=>x.seg).length;$('#mlSessInfo').textContent=(ML_UI.items.length-ns)+L(' movimientos',' movements')+(ns?' + '+ns+L(' tramos',' segments'):'')+L(' para revisar · ',' to review · ')+fmt(s.result.duration||0)+' s';}
   let b=null;try{b=s.hasVideo?await IDB.get(s.id+'#video'):s.camRef?await camBlob(s.camRef):null;}catch(e){}ML_UI.syncTok++;ML_UI.vfile=b;mlVideo(b);mlRender();}
+// v1.9.0: al abrir una sesión en otro aparato baja del almacén central las respuestas que ya tenía, para verlas y corregirlas sin duplicar
+async function mlPullCentral(s){if(!MLC.on||!s)return;const r=await MLC.get('labels');if(r.error||!Array.isArray(r.labels))return;const sid=mlSid(s),mine=mlLabels(),same=(a,b)=>a.sid===b.sid&&a.h===b.h&&Math.abs(a.t1-b.t1)<0.06&&(a.k==='seg')===(b.k==='seg');let n=0;
+  for(const x of r.labels)if(x.sid===sid&&!mine.some(z=>same(z,x))){mine.push(Object.assign({},x,{up:true}));n++;}if(n)mlSaveLabels(mine);}
 function mlVideo(blob){const v=$('#mlVd');ML_UI.vErr='';if(!v.__errH){v.__errH=1;v.addEventListener('error',()=>{if(!ML_UI.vurl)return;const e=v.error;ML_UI.vErr=e?('code '+e.code+(e.message?': '+e.message:'')):'error';mlSyncInfo();});}if(ML_UI.vurl)URL.revokeObjectURL(ML_UI.vurl);ML_UI.vurl=blob?URL.createObjectURL(blob):null;if(blob)v.src=ML_UI.vurl;else{v.removeAttribute('src');v.load();}mlSyncInfo();}
 function mlSyncInfo(){const has=!!ML_UI.vurl;if(has&&ML_UI.vErr){$('#mlSyncInfo').innerHTML='<span style="color:var(--bad)">✗</span> '+L('Este aparato no puede reproducir el video (','This device cannot play the video (')+esc(ML_UI.vErr)+L('). Prueba en otro aparato o grábalo en H.264 (Más compatible).','). Try another device or record it in H.264 (Most compatible).');['#mlSync','#mlMinus','#mlPlus'].forEach(k=>$(k).disabled=true);return;}$('#mlSyncInfo').innerHTML=!ML_UI.s?'':!has?L('Sin video: carga el video del celular (la grabación de frente).','No video: load the phone video (the front recording).'):ML_UI.off==null?L('Falta sincronizar: toca <b>Sincronizar</b>.','Not synced yet: tap <b>Sync</b>.'):'<span style="color:var(--acc)">✓</span> '+(ML_UI.off>=0?L('Sincronizado: INICIO a ','Synced: START at ')+ML_UI.off.toFixed(1)+L(' s del video',' s into the video'):L('Sincronizado: el video empieza ','Synced: the video starts ')+(-ML_UI.off).toFixed(1)+L(' s después del INICIO',' s after START'))+(ML_UI.cover?' · '+L('cubre ','covers ')+Math.round(100*(ML_UI.cover.b-ML_UI.cover.a)/Math.max(1,(ML_UI.r0&&ML_UI.r0.duration)||1))+L(' % de la sesión',' % of the session'):'')+(ML_UI.corr!=null?' · '+L('coincidencia ','match ')+ML_UI.corr.toFixed(2)+(ML_UI.corr<0.3?' <span style="color:var(--warn)">'+L('(baja: revisa que el video y las etiquetas caigan juntos)','(low: check that the video and the labels line up)')+'</span>':''):'');
   ['#mlSync','#mlMinus','#mlPlus'].forEach(k=>$(k).disabled=!has);}
@@ -2841,7 +2844,7 @@ $('#mlImpL').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!
   for(const x of inc)if(!a.some(z=>z.sid===x.sid&&z.h===x.h&&Math.abs(z.t1-x.t1)<0.06&&(z.k==='seg')===(x.k==='seg'))){a.push(x);n++;}mlSaveLabels(a);mlKpis();msg(n+L(' etiquetas importadas',' labels imported'));}catch(err){msg(L('Archivo no válido','Invalid file'));}};
 $('#mlBase').onclick=async()=>{try{localStorage.removeItem(MLK.model);}catch(e){}MODAPTS.ML.model=MODAPTS.ML.base.model;if(MLC.on){await MLC.refresh(true);}if(ML_UI.s&&ML_UI.s.raw)ML_UI.r1=freshOf(ML_UI.s);$('#mlMsg').textContent='';mlPill();mlKpis();if(ML_UI.items.length)mlShow();msg(L('Se usa otra vez el modelo base (v1). Tus etiquetas se conservan.','The base model (v1) is in use again. Your labels are kept.'));};
 window.__langHooks.push(()=>{mlCenUI();if(!$('#mlView').classList.contains('hide')){mlFill();mlRender();}});
-window.__ml={ui:ML_UI,show:mlShow,pick:mlPick,sync:mlAutoSync,sig:mlSessSignal,set:mlSet,train:mlTrain,labels:mlLabels,fill:mlFill};
+window.__ml={sidOf:mlSid,ui:ML_UI,show:mlShow,pick:mlPick,sync:mlAutoSync,sig:mlSessSignal,set:mlSet,train:mlTrain,labels:mlLabels,fill:mlFill};
 if(!$('#mlView').classList.contains('hide'))mlFill();
 })();
 </script>
