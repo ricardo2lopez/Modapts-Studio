@@ -65,7 +65,7 @@ button.glcode:hover,button.glcode.on{background:var(--panel2)}button.glcode.on{o
 <body>
 <div class="wrap">
 <header>
-  <div><h1><b>MODAPTS</b> - World Class Manufacturing Studio <span id="appVer" style="font-size:14px;font-weight:600;opacity:.7;vertical-align:middle">v1.9.4</span></h1><div class="sub" data-t="sub"></div></div>
+  <div><h1><b>MODAPTS</b> - World Class Manufacturing Studio <span id="appVer" style="font-size:14px;font-weight:600;opacity:.7;vertical-align:middle">v1.9.5</span></h1><div class="sub" data-t="sub"></div></div>
   <div class="row"><button class="sm" id="langBtn" title="Idioma / Language">EN</button><button class="sm" id="theme" data-t="theme"></button></div>
 </header>
 
@@ -792,6 +792,46 @@ async function makePDF(sess,lang){
 }
 // comparación antes / después en una sola hoja carta
 // v1.7.2: PDF del comparador de varias sesiones
+/* v1.9.5: gráficas del reporte de comparación (desperdicios lado a lado, ideal contra real, uso de manos, tiempo por ciclo) */
+const MC_PAL=[[47,134,224],[240,140,40],[46,170,120],[200,70,90],[130,90,200],[20,150,170],[150,120,60],[90,100,110]];
+function mcCharts(doc,D,es,M,CW,K,IC,N){const R=D.rk,col=i=>MC_PAL[i%MC_PAL.length],f1=v=>(+v).toFixed(1),ink=()=>doc.setTextColor(20,32,43),mute=()=>doc.setTextColor(93,107,120);
+  const nice=v=>{if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),m=v/p;return ([1,1.2,1.5,2,2.5,3,4,5,6,8,10].find(q=>m<=q)||10)*p;};
+  const title=(t,y,sub)=>{doc.setFont('helvetica','bold');doc.setFontSize(10);ink();doc.text(t,M,y);if(sub){doc.setFont('helvetica','normal');doc.setFontSize(7.5);mute();doc.text(sub,M,y+4,{maxWidth:CW});ink();}return y+(sub?8:4);};
+  const legend=(y)=>{doc.setFont('helvetica','normal');doc.setFontSize(7);let lx=M;R.forEach((x,i)=>{const lab=x.lab.length>42?x.lab.slice(0,40)+'...':x.lab,w=doc.getTextWidth(lab)+9;if(lx+w>M+CW){lx=M;y+=4;}doc.setFillColor(...col(i));doc.rect(lx,y-2.4,3,3,'F');mute();doc.text(lab,lx+4,y);lx+=w;});ink();return y+4;};
+  const axisY=(x0,y0,h,max,w)=>{doc.setFontSize(6.5);doc.setDrawColor(225,229,233);doc.setLineWidth(0.2);for(let k=0;k<=4;k++){const yy=y0+h-h*k/4;doc.line(x0,yy,x0+w,yy);mute();doc.text(String(+(max*k/4).toFixed(1)),x0-1.5,yy+1,{align:'right'});}ink();};
+  doc.addPage();let y=16;doc.setFont('helvetica','bold');doc.setFontSize(12);ink();doc.text(es?'GRÁFICAS DE LA COMPARACIÓN':'COMPARISON CHARTS',M,y);y+=8;
+  // 1) desperdicios lado a lado
+  y=title(es?'Desperdicios por tipo, sesión contra sesión (segundos)':'Waste by type, session against session (seconds)',y,es?'Cada grupo es un tipo de desperdicio; cada barra, una sesión. La barra más baja de cada grupo es la mejor.':'Each group is one type of waste; each bar is one session. The lowest bar in each group is the best.');
+  {const x0=M+10,w=CW-10,h=48,y0=y+2,max=nice(Math.max(1,...R.flatMap(x=>K.map(k=>x.by[k]||0)))),gw=w/K.length,bw=Math.min(9,(gw-6)/R.length);axisY(x0,y0,h,max,w);
+    K.forEach((k,g)=>{const gx=x0+g*gw+(gw-bw*R.length)/2;R.forEach((x,i)=>{const v=x.by[k]||0,bh=h*v/max;doc.setFillColor(...col(i));doc.rect(gx+i*bw,y0+h-bh,bw-0.6,bh,'F');if(bw>=5){doc.setFontSize(5.5);mute();doc.text(String(Math.round(v)),gx+i*bw+(bw-0.6)/2,y0+h-bh-0.8,{align:'center'});}});
+      doc.setFontSize(7);ink();doc.text(doc.splitTextToSize(N[k],gw-2),x0+g*gw+gw/2,y0+h+3.5,{align:'center'});});
+    y=legend(y0+h+12)+5;}
+  // 2) ideal contra real
+  y=title(es?'Tiempo ideal contra tiempo real (segundos)':'Ideal time against real time (seconds)',y,(es?'Oscuro = tiempo ideal; claro = tiempo real. Línea punteada = objetivo realista ':'Dark = ideal time; light = real time. Dashed line = realistic target ')+f1(D.goal)+' s.');
+  y+=3;{const lw=48,x0=M+lw,w=CW-lw-14,rh=6,max=nice(Math.max(...R.map(x=>x.T),D.goal));doc.setFontSize(7.5);
+    R.forEach((x,i)=>{const yy=y+i*(rh+2.5);ink();doc.text(doc.splitTextToSize(x.lab,lw-2)[0],M,yy+rh/2+1);doc.setFillColor(...col(i).map(c=>Math.round(c+(255-c)*0.6)));doc.rect(x0,yy,w*x.T/max,rh,'F');doc.setFillColor(...col(i));doc.rect(x0,yy+1.2,w*x.ideal/max,rh-2.4,'F');
+      doc.setFontSize(7);doc.text(f1(x.T)+' s',x0+w*x.T/max+1.5,yy+rh/2+1);doc.setFontSize(7.5);});
+    const gx=x0+w*D.goal/max,y1=y+R.length*(rh+2.5);doc.setDrawColor(20,32,43);doc.setLineWidth(0.4);doc.setLineDashPattern([1.2,1],0);doc.line(gx,y-1.5,gx,y1);doc.setLineDashPattern([],0);
+    doc.setFontSize(6.5);mute();doc.text((es?'objetivo ':'target ')+Math.round(D.goal)+' s',gx,y-2.5,{align:'center'});ink();y=y1+7;}
+  if(y>200){doc.addPage();y=16;}
+  // 3) uso de manos
+  const HS=[['work',[47,134,224],es?'Trabajo':'Work'],['hold',[240,180,41],es?'Quieta sosteniendo':'Still, holding'],['idle',[201,209,217],es?'Quieta vacía':'Still, empty'],['lost',[93,107,120],es?'Sin datos':'No data']];
+  y=title(es?'Uso de manos por sesión (% del tiempo de la grabación)':'Hand use per session (% of recording time)',y,es?'Más trabajo y menos tiempo quieta sosteniendo = mejor uso de las dos manos.':'More work and less time still holding = better use of both hands.');
+  {const lw=58,x0=M+lw,w=CW-lw;let any=false;
+    R.forEach(x=>{if(!x.hu)return;any=true;for(const [h,hl] of [['L',es?'izq.':'left'],['R',es?'der.':'right']]){const u=x.hu[h];if(!u)continue;doc.setFontSize(7.5);ink();doc.text(doc.splitTextToSize(x.lab,lw-12)[0],M,y+3.6);doc.setFontSize(7);mute();doc.text(hl,M+lw-2,y+3.6,{align:'right'});let xx=x0;
+      for(const [k,c] of HS){const ww=w*(u[k]||0)/100;if(ww<=0)continue;doc.setFillColor(...c);doc.rect(xx,y,ww,5,'F');if(ww>8){doc.setFontSize(6.5);doc.setTextColor(k==='idle'?20:255);doc.text(Math.round(u[k])+'%',xx+ww/2,y+3.6,{align:'center'});}xx+=ww;}y+=6.3;}y+=1.5;});
+    if(!any){doc.setFontSize(8);mute();doc.text(es?'Estas sesiones no tienen el detalle de manos.':'These sessions do not have hand detail.',M,y+3);y+=6;}
+    doc.setFontSize(7);let lx=M;for(const [,c,lab] of HS){doc.setFillColor(...c);doc.rect(lx,y-0.4,3,3,'F');mute();doc.text(lab,lx+4,y+2.2);lx+=doc.getTextWidth(lab)+10;}ink();y+=9;}
+  if(y>205){doc.addPage();y=16;}
+  // 4) tiempo por ciclo
+  y=title(es?'Tiempo por ciclo (segundos)':'Time per cycle (seconds)',y,es?'Una línea por sesión. Si baja, la persona va aprendiendo; si brinca mucho, el método no es estable.':'One line per session. If it goes down, the person is learning; if it jumps a lot, the method is not stable.');
+  {const C=R.map(x=>x.cyc||[]),nC=Math.max(0,...C.map(c=>c.length));
+    if(nC<2){doc.setFontSize(8);mute();doc.text(es?'Ninguna sesión tiene vueltas marcadas (CICLO en el visor): no hay tiempo por ciclo que comparar.':'No session has marked laps (CYCLE on the headset): there is no time per cycle to compare.',M,y+3,{maxWidth:CW});ink();y+=8;}
+    else{const x0=M+10,w=CW-14,h=45,y0=y+2,max=nice(Math.max(...C.flat())),sx=k=>x0+(nC===1?w/2:w*k/(nC-1));axisY(x0,y0,h,max,w);
+      doc.setFontSize(6.5);mute();for(let k=0;k<nC;k++)doc.text(String(k+1),sx(k),y0+h+3.5,{align:'center'});doc.text(es?'ciclo':'cycle',x0+w,y0+h+7,{align:'right'});
+      C.forEach((c,i)=>{if(!c.length)return;doc.setDrawColor(...col(i));doc.setFillColor(...col(i));doc.setLineWidth(0.6);for(let k=0;k<c.length;k++){const px=sx(k),py=y0+h-h*c[k]/max;if(k)doc.line(sx(k-1),y0+h-h*c[k-1]/max,px,py);doc.circle(px,py,0.8,'F');}});
+      doc.setLineWidth(0.2);y=legend(y0+h+12)+3;}}
+  ink();}
 function multiPDF(D,T,lang){const {jsPDF}=window.jspdf,es=lang==='es',doc=new jsPDF({unit:'mm',format:'letter'}),PW=215.9,M=12,CW=PW-2*M,N=WSN[lang]||WSN.es,f1=v=>(+v).toFixed(1),K=['pace','layout','extra','hand','body'],IC=[61,74,88];let y;
   doc.setFillColor(20,32,43);doc.rect(0,0,PW,22,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(es?'COMPARACIÓN DE SESIONES · MODAPTS':'SESSION COMPARISON · MODAPTS',M,13);
   doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.text(`MODAPTS - World Class Manufacturing Studio · ${D.R.length} ${es?'sesiones':'sessions'} · 1 MOD = 0.129 s · `+new Date(D.date).toLocaleDateString(),M,18.5);doc.setTextColor(20,32,43);y=29;
@@ -800,7 +840,7 @@ function multiPDF(D,T,lang){const {jsPDF}=window.jspdf,es=lang==='es',doc=new js
   y+=3;doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(es?'Ranking por tiempo real':'Ranking by real time',M,y);y+=2;
   const maxT=Math.max(...D.R.map(x=>x.T),1);
   doc.autoTable({startY:y+1,margin:{left:M,right:M},theme:'grid',head:[['#',es?'Sesión':'Session',es?'Persona':'Person',es?'Método':'Method',es?'Tiempo real, partido en desperdicios':'Real time, split into waste',es?'Real':'Real','MODs',es?'Real / MODs':'Real / MODs']],
-    body:D.rk.map((x,i)=>[String(i+1),x.name,x.per,x.met,'',f1(x.T)+' s',f1(x.S)+' s',Math.round(x.T/(x.S||1)*100)+' %']),
+    body:D.rk.map((x,i)=>[String(i+1),x.lab,x.per,x.met,'',f1(x.T)+' s',f1(x.S)+' s',Math.round(x.T/(x.S||1)*100)+' %']),
     styles:{fontSize:7.8,cellPadding:1.2,lineColor:[210,216,222],textColor:[20,32,43]},headStyles:{fillColor:[20,32,43],textColor:255,fontSize:7.6},columnStyles:{0:{cellWidth:7},4:{cellWidth:62},5:{halign:'right',fontStyle:'bold'},6:{halign:'right'},7:{halign:'right'}},
     didParseCell:d=>{if(d.section==='body'&&d.row.index===0)d.cell.styles.fillColor=[226,244,233];},
     didDrawCell:d=>{if(d.section!=='body'||d.column.index!==4)return;const x=D.rk[d.row.index],w=d.cell.width-2,h=3.4;let xx=d.cell.x+1;const yy=d.cell.y+(d.cell.height-h)/2;
@@ -815,10 +855,11 @@ function multiPDF(D,T,lang){const {jsPDF}=window.jspdf,es=lang==='es',doc=new js
     styles:{fontSize:7.8,cellPadding:1.2,lineColor:[210,216,222]},headStyles:{fillColor:[20,32,43],textColor:255,fontSize:7.6},didParseCell:d=>{if(d.section==='body'&&d.row.index===0)d.cell.styles.fillColor=[226,244,233];}});
   y=Math.max(y1,doc.lastAutoTable.finalY)+8;if(y>235){doc.addPage();y=16;}
   doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(es?'Desperdicios por sesión (segundos)':'Waste per session (seconds)',M,y);
-  doc.autoTable({startY:y+2,margin:{left:M,right:M},theme:'grid',head:[[es?'Sesión':'Session',es?'Persona':'Person',es?'Método':'Method',es?'Ideal':'Ideal',...K.map(k=>N[k])]],body:D.rk.map(x=>[x.name,x.per,x.met,f1(x.ideal),...K.map(k=>f1(x.by[k]||0))]),
+  doc.autoTable({startY:y+2,margin:{left:M,right:M},theme:'grid',head:[[es?'Sesión':'Session',es?'Persona':'Person',es?'Método':'Method',es?'Ideal':'Ideal',...K.map(k=>N[k])]],body:D.rk.map(x=>[x.lab,x.per,x.met,f1(x.ideal),...K.map(k=>f1(x.by[k]||0))]),
     styles:{fontSize:7.4,cellPadding:1.1,lineColor:[210,216,222],halign:'right'},headStyles:{fillColor:[20,32,43],textColor:255,fontSize:7,halign:'center'},columnStyles:{0:{halign:'left'},1:{halign:'left'},2:{halign:'left'}}});
   y=doc.lastAutoTable.finalY+5;if(y>262){doc.addPage();y=16;}doc.setFont('helvetica','normal');doc.setFontSize(7.3);doc.setTextColor(93,107,120);
   doc.text(es?'Ritmo = tiempo real por encima de los MODs. Los otros cuatro = MODs que el método ideal no tendría (piezas al alcance M3, las dos manos a su MOD). Compara solo sesiones de la misma tarea. Norma MODAPTS, IMA 2017.':'Pace = real time above the MODs. The other four = MODs the ideal method would not have (parts within reach M3, both hands at their MOD). Compare only sessions of the same task. MODAPTS standard, IMA 2017.',M,y,{maxWidth:CW});
+  mcCharts(doc,D,es,M,CW,K,IC,N);
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(93,107,120);doc.text('MODAPTS - World Class Manufacturing Studio',M,272);doc.text((es?'Página ':'Page ')+i+(es?' de ':' of ')+n,PW-M,272,{align:'right'});}
   return doc;}
 function comparePDF(C,table,concl,warns,lang){
@@ -2406,9 +2447,9 @@ for (const [inp, sel] of [['#cmpImpA', '#cmpA'], ['#cmpImpB', '#cmpB']]) $(inp).
 // --- v1.7: comparar varias sesiones (personas o métodos) con el Pareto de desperdicios
 const MC = { sel: new Set() };
 function mcFill() { const tb = $('#mcList'); if (!tb) return; const S = sessions.filter(s => !s.calib);
-  tb.innerHTML = S.map(s => `<tr><td><input type="checkbox" data-mc="${s.id}" ${MC.sel.has(s.id) ? 'checked' : ''}></td><td>${esc(s.name)} <span class="note">· ${new Date(s.date).toLocaleDateString()} · ${fmt(s.result.duration || 0, 0)} s</span></td><td><input data-mcp="${s.id}" value="${esc(s.person || '')}" style="width:120px"></td><td><input data-mcm="${s.id}" value="${esc(s.method || '')}" style="width:140px"></td></tr>`).join('') || `<tr><td colspan="4" class="note">${L('Sin sesiones: importa los JSON.', 'No sessions: import the JSON files.')}</td></tr>`;
+  tb.innerHTML = S.map(s => `<tr><td><input type="checkbox" data-mc="${s.id}" ${MC.sel.has(s.id) ? 'checked' : ''}></td><td><input data-mcn="${s.id}" value="${esc(s.name || '')}" style="width:180px" title="${L('Nombre de la sesión (editable)', 'Session name (editable)')}"> <span class="note">· ${new Date(s.startEpoch || s.date).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })} · ${fmt(s.result.duration || 0, 0)} s</span></td><td><input data-mcp="${s.id}" value="${esc(s.person || '')}" style="width:120px"></td><td><input data-mcm="${s.id}" value="${esc(s.method || '')}" style="width:140px"></td></tr>`).join('') || `<tr><td colspan="4" class="note">${L('Sin sesiones: importa los JSON.', 'No sessions: import the JSON files.')}</td></tr>`;
   tb.querySelectorAll('[data-mc]').forEach(c => c.onchange = () => { if (c.checked) MC.sel.add(c.dataset.mc); else MC.sel.delete(c.dataset.mc); });
-  tb.querySelectorAll('[data-mcp],[data-mcm]').forEach(i => i.onchange = () => { const s = sessions.find(x => x.id === (i.dataset.mcp || i.dataset.mcm)); if (!s) return; if (i.dataset.mcp) s.person = i.value.trim(); else s.method = i.value.trim(); save(); }); }
+  tb.querySelectorAll('[data-mcp],[data-mcm],[data-mcn]').forEach(i => i.onchange = () => { const s = sessions.find(x => x.id === (i.dataset.mcp || i.dataset.mcm || i.dataset.mcn)); if (!s) return; if (i.dataset.mcp) s.person = i.value.trim(); else if (i.dataset.mcm) s.method = i.value.trim(); else { const v = i.value.trim(); if (!v) { i.value = s.name; return; } s.name = v; if (typeof renderList === 'function') renderList(); if (cur === s && typeof renderDetail === 'function') renderDetail(); } save(); }); }
 $('#mcImp').onchange = async e => { const F = [...e.target.files]; e.target.value = ''; let n = 0; for (const f of F) { try { const s = await importFile(f); MC.sel.add(s.id); n++; } catch (err) {} } mcFill(); msg(n + L(' sesiones importadas', ' sessions imported')); };
 $('#mcAll').onclick = () => { sessions.filter(s => !s.calib).forEach(s => MC.sel.add(s.id)); mcFill(); };
 $('#mcGo').onclick = () => { const S = sessions.filter(s => MC.sel.has(s.id) && !s.calib);
@@ -2417,8 +2458,11 @@ $('#mcGo').onclick = () => { const S = sessions.filter(s => MC.sel.has(s.id) && 
   $('#mcMsg').textContent = L('Analizando…', 'Analyzing…'); setTimeout(() => { try { mcRender(S); } catch (err) { $('#mcMsg').textContent = L('No se pudo comparar: ', 'Could not compare: ') + err.message; } }, 30); };
 function mcData(S) {
   const R = S.map(s => { const r = freshOf(s), w = MODAPTS.wasteOf(r), by = {}; w.l1.forEach(x => by[x.k] = x.s); const nPut = (r.elements || []).filter(e => /P\d|X\d/.test(e.code || '')).length;
-    return { name: s.name, date: s.date, per: s.person || s.name, met: s.method || '—', T: w.T, S: w.S, ideal: w.ideal, by, ratio: w.ratio, weak: w.weak, nPut }; });
-  const med = R.map(x => x.nPut).sort((a, b) => a - b)[R.length >> 1] || 1, odd = R.filter(x => Math.abs(x.nPut - med) / med > 0.35).map(x => x.name);
+    const hu = r.ergo && r.ergo.handUse, cyc = (s.laps || []).length ? cyclesOf({ result: r, laps: s.laps }).map(c => c.dur) : [];
+    return { name: s.name, date: s.date, t0: s.startEpoch || s.date, per: s.person || '', met: s.method || '—', T: w.T, S: w.S, ideal: w.ideal, by, ratio: w.ratio, weak: w.weak, nPut, hu, cyc }; });
+  // v1.9.5: si dos sesiones se llaman igual, se distinguen por fecha y hora
+  const dupN = n => R.filter(x => x.name === n).length > 1; R.forEach(x => { x.lab = dupN(x.name) ? x.name + ' · ' + new Date(x.t0).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : x.name; if (!x.per) x.per = x.lab; });
+  const med = R.map(x => x.nPut).sort((a, b) => a - b)[R.length >> 1] || 1, odd = R.filter(x => Math.abs(x.nPut - med) / med > 0.35).map(x => x.lab);
   const G = {}; R.forEach(x => (G[x.met] = G[x.met] || []).push(x)); const avg = (a, f) => a.reduce((p, x) => p + f(x), 0) / a.length;
   const M = Object.entries(G).map(([m, a]) => ({ m, a, S: avg(a, x => x.S), lay: avg(a, x => x.by.layout || 0) })).sort((a, b) => a.S - b.S), best = M[0];
   const P = best.a.slice().sort((a, b) => a.T / a.S - b.T / b.S);
@@ -2434,7 +2478,7 @@ function mcRender(S) { const D = mcData(S), T = mcTexts(D, LANG() === 'es'); MC.
   const maxT = Math.max(...D.R.map(x => x.T), 1), K = ['pace', 'layout', 'extra', 'hand', 'body'], seg = (v, c) => `<div style="width:${v / maxT * 100}%;background:${c}"></div>`, hl = i => i === 0 ? ' style="background:rgba(79,209,139,.12)"' : '';
   let h = `<h3 style="margin:14px 0 4px">${L('Ranking por tiempo real', 'Ranking by real time')}</h3><p class="note">${['ideal', ...K].map(k => `<span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${WS_C[k]};margin:0 4px 0 10px"></span>${k === 'ideal' ? L('tiempo ideal', 'ideal time') : wsName(k)}`).join('')}</p>
   <div class="tblwrap"><table><thead><tr><th>#</th><th>${L('Sesión', 'Session')}</th><th>${L('Persona', 'Person')}</th><th>${L('Método', 'Method')}</th><th style="min-width:200px">${L('Tiempo real, partido en desperdicios', 'Real time, split into waste')}</th><th>${L('Real', 'Real')}</th><th>MODs</th><th>${L('Real / MODs', 'Real / MODs')}</th></tr></thead><tbody>`
-    + D.rk.map((x, i) => `<tr${hl(i)}><td>${i + 1}</td><td>${esc(x.name)}</td><td>${esc(x.per)}</td><td>${esc(x.met)}</td><td><div class="wsst">${seg(x.ideal, WS_C.ideal) + K.map(k => seg(x.by[k] || 0, WS_C[k])).join('')}</div></td><td><b>${fmt(x.T, 1)} s</b></td><td>${fmt(x.S, 1)} s</td><td>${Math.round(x.T / (x.S || 1) * 100)} %</td></tr>`).join('') + '</tbody></table></div>';
+    + D.rk.map((x, i) => `<tr${hl(i)}><td>${i + 1}</td><td>${esc(x.lab)}</td><td>${esc(x.per)}</td><td>${esc(x.met)}</td><td><div class="wsst">${seg(x.ideal, WS_C.ideal) + K.map(k => seg(x.by[k] || 0, WS_C[k])).join('')}</div></td><td><b>${fmt(x.T, 1)} s</b></td><td>${fmt(x.S, 1)} s</td><td>${Math.round(x.T / (x.S || 1) * 100)} %</td></tr>`).join('') + '</tbody></table></div>';
   h += `<div class="grid2" style="margin-top:12px"><div><h3>${L('Mejor método (MODs, sin importar quién)', 'Best method (MODs, whoever did it)')}</h3><div class="tblwrap"><table><thead><tr><th>${L('Método', 'Method')}</th><th>${L('MODs promedio', 'Average MODs')}</th><th>${wsName('layout')}</th><th>${L('Sesiones', 'Sessions')}</th></tr></thead><tbody>`
     + D.M.map((x, i) => `<tr${hl(i)}><td>${esc(x.m)}</td><td><b>${fmt(x.S, 1)} s</b></td><td>${fmt(x.lay, 1)} s</td><td>${x.a.length}</td></tr>`).join('') + '</tbody></table></div>' + (T.methodNote ? `<p class="note">${esc(T.methodNote)}</p>` : '') + '</div>';
   h += `<div><h3>${L('Mejor ritmo dentro del método ', 'Best pace within method ')}${esc(D.best.m)}</h3><div class="tblwrap"><table><thead><tr><th>${L('Persona', 'Person')}</th><th>${L('Real / MODs', 'Real / MODs')}</th><th>${wsName('hand')}</th><th>${wsName('body')}</th></tr></thead><tbody>`
