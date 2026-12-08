@@ -794,12 +794,12 @@ async function makePDF(sess,lang){
 // v1.7.2: PDF del comparador de varias sesiones
 /* v1.9.5: gráficas del reporte de comparación (desperdicios lado a lado, ideal contra real, uso de manos, tiempo por ciclo) */
 const MC_PAL=[[47,134,224],[240,140,40],[46,170,120],[200,70,90],[130,90,200],[20,150,170],[150,120,60],[90,100,110]];
-function mcCharts(doc,D,es,M,CW,K,IC,N){const R=D.rk,col=i=>MC_PAL[i%MC_PAL.length],f1=v=>(+v).toFixed(1),ink=()=>doc.setTextColor(20,32,43),mute=()=>doc.setTextColor(93,107,120);
+function mcCharts(doc,D,es,M,CW,K,IC,N,Y0){const R=D.rk,col=i=>MC_PAL[i%MC_PAL.length],f1=v=>(+v).toFixed(1),ink=()=>doc.setTextColor(20,32,43),mute=()=>doc.setTextColor(93,107,120);
   const nice=v=>{if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),m=v/p;return ([1,1.2,1.5,2,2.5,3,4,5,6,8,10].find(q=>m<=q)||10)*p;};
   const title=(t,y,sub)=>{doc.setFont('helvetica','bold');doc.setFontSize(10);ink();doc.text(t,M,y);if(sub){doc.setFont('helvetica','normal');doc.setFontSize(7.5);mute();doc.text(sub,M,y+4,{maxWidth:CW});ink();}return y+(sub?8:4);};
   const legend=(y)=>{doc.setFont('helvetica','normal');doc.setFontSize(7);let lx=M;R.forEach((x,i)=>{const lab=x.lab.length>42?x.lab.slice(0,40)+'...':x.lab,w=doc.getTextWidth(lab)+9;if(lx+w>M+CW){lx=M;y+=4;}doc.setFillColor(...col(i));doc.rect(lx,y-2.4,3,3,'F');mute();doc.text(lab,lx+4,y);lx+=w;});ink();return y+4;};
   const axisY=(x0,y0,h,max,w)=>{doc.setFontSize(6.5);doc.setDrawColor(225,229,233);doc.setLineWidth(0.2);for(let k=0;k<=4;k++){const yy=y0+h-h*k/4;doc.line(x0,yy,x0+w,yy);mute();doc.text(String(+(max*k/4).toFixed(1)),x0-1.5,yy+1,{align:'right'});}ink();};
-  doc.addPage();let y=16;doc.setFont('helvetica','bold');doc.setFontSize(12);ink();doc.text(es?'GRÁFICAS DE LA COMPARACIÓN':'COMPARISON CHARTS',M,y);y+=8;
+  let y=Y0;const need=h=>{if(y+h>262){doc.addPage();y=16;}};need(80);doc.setFont('helvetica','bold');doc.setFontSize(12);ink();doc.text(es?'GRÁFICAS':'CHARTS',M,y);y+=7;
   // 1) desperdicios lado a lado
   y=title(es?'Desperdicios por tipo, sesión contra sesión (segundos)':'Waste by type, session against session (seconds)',y,es?'Cada grupo es un tipo de desperdicio; cada barra, una sesión. La barra más baja de cada grupo es la mejor.':'Each group is one type of waste; each bar is one session. The lowest bar in each group is the best.');
   {const x0=M+10,w=CW-10,h=48,y0=y+2,max=nice(Math.max(1,...R.flatMap(x=>K.map(k=>x.by[k]||0)))),gw=w/K.length,bw=Math.min(9,(gw-6)/R.length);axisY(x0,y0,h,max,w);
@@ -808,12 +808,12 @@ function mcCharts(doc,D,es,M,CW,K,IC,N){const R=D.rk,col=i=>MC_PAL[i%MC_PAL.leng
     y=legend(y0+h+12)+5;}
   // 2) ideal contra real
   y=title(es?'Tiempo ideal contra tiempo real (segundos)':'Ideal time against real time (seconds)',y,(es?'Oscuro = tiempo ideal; claro = tiempo real. Línea punteada = objetivo realista ':'Dark = ideal time; light = real time. Dashed line = realistic target ')+f1(D.goal)+' s.');
-  y+=3;{const lw=48,x0=M+lw,w=CW-lw-14,rh=6,max=nice(Math.max(...R.map(x=>x.T),D.goal));doc.setFontSize(7.5);
+  need(14+R.length*8.5);y+=3;{const lw=48,x0=M+lw,w=CW-lw-14,rh=6,max=nice(Math.max(...R.map(x=>x.T),D.goal));doc.setFontSize(7.5);
     R.forEach((x,i)=>{const yy=y+i*(rh+2.5);ink();doc.text(doc.splitTextToSize(x.lab,lw-2)[0],M,yy+rh/2+1);doc.setFillColor(...col(i).map(c=>Math.round(c+(255-c)*0.6)));doc.rect(x0,yy,w*x.T/max,rh,'F');doc.setFillColor(...col(i));doc.rect(x0,yy+1.2,w*x.ideal/max,rh-2.4,'F');
       doc.setFontSize(7);doc.text(f1(x.T)+' s',x0+w*x.T/max+1.5,yy+rh/2+1);doc.setFontSize(7.5);});
     const gx=x0+w*D.goal/max,y1=y+R.length*(rh+2.5);doc.setDrawColor(20,32,43);doc.setLineWidth(0.4);doc.setLineDashPattern([1.2,1],0);doc.line(gx,y-1.5,gx,y1);doc.setLineDashPattern([],0);
     doc.setFontSize(6.5);mute();doc.text((es?'objetivo ':'target ')+Math.round(D.goal)+' s',gx,y-2.5,{align:'center'});ink();y=y1+7;}
-  if(y>200){doc.addPage();y=16;}
+  need(16+R.length*14);
   // 3) uso de manos
   const HS=[['work',[47,134,224],es?'Trabajo':'Work'],['hold',[240,180,41],es?'Quieta sosteniendo':'Still, holding'],['idle',[201,209,217],es?'Quieta vacía':'Still, empty'],['lost',[93,107,120],es?'Sin datos':'No data']];
   y=title(es?'Uso de manos por sesión (% del tiempo de la grabación)':'Hand use per session (% of recording time)',y,es?'Más trabajo y menos tiempo quieta sosteniendo = mejor uso de las dos manos.':'More work and less time still holding = better use of both hands.');
@@ -822,7 +822,7 @@ function mcCharts(doc,D,es,M,CW,K,IC,N){const R=D.rk,col=i=>MC_PAL[i%MC_PAL.leng
       for(const [k,c] of HS){const ww=w*(u[k]||0)/100;if(ww<=0)continue;doc.setFillColor(...c);doc.rect(xx,y,ww,5,'F');if(ww>8){doc.setFontSize(6.5);doc.setTextColor(k==='idle'?20:255);doc.text(Math.round(u[k])+'%',xx+ww/2,y+3.6,{align:'center'});}xx+=ww;}y+=6.3;}y+=1.5;});
     if(!any){doc.setFontSize(8);mute();doc.text(es?'Estas sesiones no tienen el detalle de manos.':'These sessions do not have hand detail.',M,y+3);y+=6;}
     doc.setFontSize(7);let lx=M;for(const [,c,lab] of HS){doc.setFillColor(...c);doc.rect(lx,y-0.4,3,3,'F');mute();doc.text(lab,lx+4,y+2.2);lx+=doc.getTextWidth(lab)+10;}ink();y+=9;}
-  if(y>205){doc.addPage();y=16;}
+  need(75);
   // 4) tiempo por ciclo
   y=title(es?'Tiempo por ciclo (segundos)':'Time per cycle (seconds)',y,es?'Una línea por sesión. Si baja, la persona va aprendiendo; si brinca mucho, el método no es estable.':'One line per session. If it goes down, the person is learning; if it jumps a lot, the method is not stable.');
   {const C=R.map(x=>x.cyc||[]),nC=Math.max(0,...C.map(c=>c.length));
@@ -831,13 +831,14 @@ function mcCharts(doc,D,es,M,CW,K,IC,N){const R=D.rk,col=i=>MC_PAL[i%MC_PAL.leng
       doc.setFontSize(6.5);mute();for(let k=0;k<nC;k++)doc.text(String(k+1),sx(k),y0+h+3.5,{align:'center'});doc.text(es?'ciclo':'cycle',x0+w,y0+h+7,{align:'right'});
       C.forEach((c,i)=>{if(!c.length)return;doc.setDrawColor(...col(i));doc.setFillColor(...col(i));doc.setLineWidth(0.6);for(let k=0;k<c.length;k++){const px=sx(k),py=y0+h-h*c[k]/max;if(k)doc.line(sx(k-1),y0+h-h*c[k-1]/max,px,py);doc.circle(px,py,0.8,'F');}});
       doc.setLineWidth(0.2);y=legend(y0+h+12)+3;}}
-  ink();}
+  ink();return y;}
 function multiPDF(D,T,lang){const {jsPDF}=window.jspdf,es=lang==='es',doc=new jsPDF({unit:'mm',format:'letter'}),PW=215.9,M=12,CW=PW-2*M,N=WSN[lang]||WSN.es,f1=v=>(+v).toFixed(1),K=['pace','layout','extra','hand','body'],IC=[61,74,88];let y;
   doc.setFillColor(20,32,43);doc.rect(0,0,PW,22,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(es?'COMPARACIÓN DE SESIONES · MODAPTS':'SESSION COMPARISON · MODAPTS',M,13);
   doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.text(`MODAPTS - World Class Manufacturing Studio · ${D.R.length} ${es?'sesiones':'sessions'} · 1 MOD = 0.129 s · `+new Date(D.date).toLocaleDateString(),M,18.5);doc.setTextColor(20,32,43);y=29;
-  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(es?'Conclusión':'Conclusion',M,y);y+=4.5;doc.setFont('helvetica','normal');doc.setFontSize(9);const cl=doc.splitTextToSize(T.concl,CW);doc.text(cl,M,y);y+=cl.length*4.2+1;
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(es?'RESUMEN':'SUMMARY',M,y);y+=5;doc.setFont('helvetica','normal');doc.setFontSize(9);const cl=doc.splitTextToSize(T.concl,CW);doc.text(cl,M,y);y+=cl.length*4.2+1;
   if(T.odd){doc.setFontSize(8);doc.setTextColor(176,110,0);const o=doc.splitTextToSize('! '+T.odd,CW);doc.text(o,M,y);y+=o.length*3.6+1;doc.setTextColor(20,32,43);}
-  y+=3;doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(es?'Ranking por tiempo real':'Ranking by real time',M,y);y+=2;
+  y=mcCharts(doc,D,es,M,CW,K,IC,N,y+3);doc.addPage();y=16;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.setTextColor(20,32,43);doc.text(es?'TABLAS':'TABLES',M,y);y+=7;
+  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(es?'Ranking por tiempo real':'Ranking by real time',M,y);y+=2;
   const maxT=Math.max(...D.R.map(x=>x.T),1);
   doc.autoTable({startY:y+1,margin:{left:M,right:M},theme:'grid',head:[['#',es?'Sesión':'Session',es?'Persona':'Person',es?'Método':'Method',es?'Tiempo real, partido en desperdicios':'Real time, split into waste',es?'Real':'Real','MODs',es?'Real / MODs':'Real / MODs']],
     body:D.rk.map((x,i)=>[String(i+1),x.lab,x.per,x.met,'',f1(x.T)+' s',f1(x.S)+' s',Math.round(x.T/(x.S||1)*100)+' %']),
@@ -859,28 +860,56 @@ function multiPDF(D,T,lang){const {jsPDF}=window.jspdf,es=lang==='es',doc=new js
     styles:{fontSize:7.4,cellPadding:1.1,lineColor:[210,216,222],halign:'right'},headStyles:{fillColor:[20,32,43],textColor:255,fontSize:7,halign:'center'},columnStyles:{0:{halign:'left'},1:{halign:'left'},2:{halign:'left'}}});
   y=doc.lastAutoTable.finalY+5;if(y>262){doc.addPage();y=16;}doc.setFont('helvetica','normal');doc.setFontSize(7.3);doc.setTextColor(93,107,120);
   doc.text(es?'Ritmo = tiempo real por encima de los MODs. Los otros cuatro = MODs que el método ideal no tendría (piezas al alcance M3, las dos manos a su MOD). Compara solo sesiones de la misma tarea. Norma MODAPTS, IMA 2017.':'Pace = real time above the MODs. The other four = MODs the ideal method would not have (parts within reach M3, both hands at their MOD). Compare only sessions of the same task. MODAPTS standard, IMA 2017.',M,y,{maxWidth:CW});
-  mcCharts(doc,D,es,M,CW,K,IC,N);
   const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(93,107,120);doc.text('MODAPTS - World Class Manufacturing Studio',M,272);doc.text((es?'Página ':'Page ')+i+(es?' de ':' of ')+n,PW-M,272,{align:'right'});}
   return doc;}
 function comparePDF(C,table,concl,warns,lang){
   const {jsPDF}=window.jspdf,es=lang==='es',doc=new jsPDF({unit:'mm',format:'letter'}),PW=215.9,M=12,CW=PW-2*M;let y=14;
   doc.setFillColor(20,32,43);doc.rect(0,0,PW,22,'F');doc.setTextColor(255,255,255);doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text(es?'COMPARACIÓN ANTES / DESPUÉS · MODAPTS':'BEFORE / AFTER COMPARISON · MODAPTS',M,13);
   doc.setFontSize(8.5);doc.setFont('helvetica','normal');doc.text('MODAPTS - World Class Manufacturing Studio · 1 MOD = 0.129 s · '+new Date().toLocaleDateString(),M,18.5);doc.setTextColor(20,32,43);y=28;
-  const nm=s=>s.name+' · '+new Date(s.date).toLocaleDateString();
+  // v1.9.5: la sesión se nombra con la fecha y hora de la grabación (no la de importación)
+  const nm=s=>s.name+' · '+new Date(s.startEpoch||s.date).toLocaleString([],{dateStyle:'short',timeStyle:'short'});
+  const need=h=>{if(y+h>262){doc.addPage();y=16;}};
   doc.autoTable({startY:y,margin:{left:M,right:M},theme:'grid',styles:{fontSize:8.5,cellPadding:1.4,lineColor:[210,216,222]},columnStyles:{0:{fontStyle:'bold',cellWidth:38}},
     body:[[es?'Antes':'Before',nm(C.a)],[es?'Después':'After',nm(C.b)],[es?'Cambio realizado':'Change made',C.what||'—']]});y=doc.lastAutoTable.finalY+3;
   if(warns.length){doc.setFontSize(8);doc.setTextColor(176,110,0);for(const w of warns){const L=doc.splitTextToSize('! '+w.replace(/→/g,'->'),CW);doc.text(L,M,y+3);y+=L.length*3.6+1;}doc.setTextColor(20,32,43);}
-  const good=(row)=>{const k=table.indexOf(row);return k;};
+  // 1) resumen
+  y+=3;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(es?'RESUMEN':'SUMMARY',M,y+2);y+=6;doc.setFont('helvetica','normal');doc.setFontSize(8.6);
+  concl.forEach((c,i)=>{const L=doc.splitTextToSize((i+1)+'. '+c.replace(/→/g,'->'),CW);need(L.length*3.7+1);doc.text(L,M,y+2);y+=L.length*3.7+1.2;});
+  // 2) gráficas
+  y+=4;need(70);doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(es?'GRÁFICAS':'CHARTS',M,y+2);y+=7;
+  const R=Object.fromEntries((C.rows||[]).map(r=>[r.k,r])),CA=[150,160,170],CB=[47,134,224],ink=()=>doc.setTextColor(20,32,43),mute=()=>doc.setTextColor(93,107,120),f1=v=>(+v).toFixed(1);
+  const nice=v=>{if(v<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(v))),m=v/p;return ([1,1.2,1.5,2,2.5,3,4,5,6,8,10].find(q=>m<=q)||10)*p;};
+  const leg=(yy)=>{doc.setFontSize(7);let lx=M;for(const [c,t] of [[CA,es?'Antes':'Before'],[CB,es?'Después':'After']]){doc.setFillColor(...c);doc.rect(lx,yy-2.4,3,3,'F');mute();doc.text(t,lx+4,yy);lx+=doc.getTextWidth(t)+10;}ink();};
+  // barras horizontales pareadas: una fila por métrica, antes arriba y después abajo, cada métrica con su escala
+  const pairs=(ttl,sub,keys,unit)=>{const K=keys.filter(k=>R[k]&&R[k].a!=null&&R[k].b!=null);if(!K.length)return;need(14+K.length*12);
+    doc.setFont('helvetica','bold');doc.setFontSize(9.5);ink();doc.text(ttl,M,y+2);if(sub){doc.setFont('helvetica','normal');doc.setFontSize(7.5);mute();doc.text(sub,M,y+6,{maxWidth:CW});ink();y+=4;}y+=5;
+    const lw=70,x0=M+lw,w=CW-lw-24;K.forEach(k=>{const r=R[k],max=nice(Math.max(Math.abs(r.a),Math.abs(r.b),1e-6));doc.setFont('helvetica','normal');doc.setFontSize(7.6);ink();doc.text(doc.splitTextToSize(r.name,lw-3),M,y+4);
+      [[r.a,CA],[r.b,CB]].forEach(([v,c],j)=>{const yy=y+j*4.6;doc.setFillColor(...c);doc.rect(x0,yy,Math.max(0.3,w*Math.abs(v)/max),3.8,'F');doc.setFontSize(7);ink();doc.text(String(+(+v).toFixed(1))+(unit&&unit[k]?' '+unit[k]:''),x0+w*Math.abs(v)/max+1.5,yy+3);});
+      if(r.pct!=null){doc.setFont('helvetica','bold');doc.setFontSize(7.6);doc.setTextColor(...(r.good>0?[31,158,115]:r.good<0?[217,72,63]:[93,107,120]));doc.text((r.pct>0?'+':'')+r.pct+' %',M+CW,y+5.5,{align:'right'});}
+      y+=11.5;});ink();leg(y+1);y+=7;};
+  // a) tiempo: VA / NVA apilado, antes contra después
+  if(R.va&&R.nec&&R.waste){need(40);doc.setFont('helvetica','bold');doc.setFontSize(9.5);ink();doc.text(es?'¿En qué se fue el tiempo? VA contra NVA (segundos)':'Where did the time go? VA against NVA (seconds)',M,y+2);
+    doc.setFont('helvetica','normal');doc.setFontSize(7.5);mute();doc.text(es?'Verde = valor agregado; gris = NVA necesario; rojo = desperdicio. Menos rojo = mejor.':'Green = value added; gray = necessary NVA; red = waste. Less red = better.',M,y+6);ink();y+=10;
+    const SC=[['va',[46,170,120]],['nec',[160,170,180]],['waste',[217,72,63]]],tot=x=>SC.reduce((p,[k])=>p+(R[k][x]||0),0),max=nice(Math.max(tot('a'),tot('b'))),lw=22,x0=M+lw,w=CW-lw-16;
+    [['a',es?'Antes':'Before'],['b',es?'Después':'After']].forEach(([x,t])=>{doc.setFontSize(8);ink();doc.text(t,M,y+4.5);let xx=x0;for(const [k,c] of SC){const v=R[k][x]||0,ww=w*v/max;doc.setFillColor(...c);doc.rect(xx,y,ww,6.5,'F');if(ww>12){doc.setFontSize(6.8);doc.setTextColor(255);doc.text(f1(v),xx+ww/2,y+4.3,{align:'center'});}xx+=ww;}doc.setFontSize(7.5);ink();doc.text(f1(tot(x))+' s',xx+1.5,y+4.5);y+=8.5;});
+    doc.setFontSize(7);let lx=M;for(const [k,c] of SC){const t=k==='va'?'VA':k==='nec'?(es?'NVA necesario':'NVA necessary'):(es?'NVA desperdicio':'NVA waste');doc.setFillColor(...c);doc.rect(lx,y-1,3,3,'F');mute();doc.text(t,lx+4,y+1.6);lx+=doc.getTextWidth(t)+10;}ink();y+=8;}
+  // b) tiempo y movimientos
+  pairs(es?'Tiempo y movimientos':'Time and movements',es?'Cada métrica con su propia escala. A la derecha, el cambio: verde mejora, rojo empeora.':'Each metric on its own scale. On the right, the change: green improves, red gets worse.',['obs','msec','far','regrip','prec']);
+  // c) manos
+  pairs(es?'Manos':'Hands','',['trR','trL','holdR','holdL','wait']);
+  // d) ergonomía
+  pairs(es?'Ergonomía':'Ergonomics','',['outG','disp','above','bends']);
+  if(C.img&&C.img.a&&C.img.b){const w=(CW-4)/2,h=w*C.img.a.h/C.img.a.w;need(h+12);doc.setFont('helvetica','bold');doc.setFontSize(9.5);ink();doc.text(es?'Trayectoria de las manos (misma escala)':'Hand paths (same scale)',M,y+2);
+    doc.setFontSize(8);doc.text(es?'Antes':'Before',M,y+6);doc.text(es?'Después':'After',M+w+4,y+6);doc.addImage(C.img.a.url,'PNG',M,y+7,w,h);doc.addImage(C.img.b.url,'PNG',M+w+4,y+7,w,h);y+=h+10;}
+  // 3) tabla
+  doc.addPage();y=16;doc.setFont('helvetica','bold');doc.setFontSize(11);ink();doc.text(es?'TABLA':'TABLE',M,y);y+=3;
   const body=table.slice(1).map(r=>r.map(String));
   doc.autoTable({startY:y+1,margin:{left:M,right:M},theme:'grid',head:[table[0]],body,styles:{fontSize:8,cellPadding:1.1,lineColor:[210,216,222],textColor:[20,32,43]},headStyles:{fillColor:[20,32,43],textColor:255},
     columnStyles:{0:{cellWidth:92},1:{halign:'right'},2:{halign:'right'},3:{halign:'right',fontStyle:'bold'},4:{halign:'right',fontStyle:'bold'}},
     didParseCell:d=>{if(d.section==='body'&&(d.column.index===3||d.column.index===4)){const rr=(C.rowsGood||[])[d.row.index];if(rr>0)d.cell.styles.textColor=[31,158,115];else if(rr<0)d.cell.styles.textColor=[217,72,63];}}});
   y=doc.lastAutoTable.finalY+3;doc.setFont('helvetica','italic');doc.setFontSize(7.8);doc.setTextColor(70,82,94);
-  for(const d of defs(lang)){const L=doc.splitTextToSize(d,CW);doc.text(L,M,y+2);y+=L.length*3.3+0.6;}doc.setFont('helvetica','normal');doc.setTextColor(20,32,43);y+=2;
-  if(C.img&&C.img.a&&C.img.b){const w=(CW-4)/2,h=w*C.img.a.h/C.img.a.w;doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text(es?'Trayectoria de las manos (misma escala)':'Hand paths (same scale)',M,y+2);
-    doc.setFontSize(8);doc.text(es?'Antes':'Before',M,y+6);doc.text(es?'Después':'After',M+w+4,y+6);doc.addImage(C.img.a.url,'PNG',M,y+7,w,h);doc.addImage(C.img.b.url,'PNG',M+w+4,y+7,w,h);y+=h+10;}
-  doc.setFont('helvetica','bold');doc.setFontSize(10);doc.text(es?'CONCLUSIÓN':'CONCLUSION',M,y+2);y+=5;doc.setFont('helvetica','normal');doc.setFontSize(8.3);
-  concl.forEach((c,i)=>{const L=doc.splitTextToSize((i+1)+'. '+c.replace(/→/g,'->'),CW);if(y+L.length*3.5>272)return;doc.text(L,M,y+2);y+=L.length*3.5+1;});
+  for(const d of defs(lang)){const L=doc.splitTextToSize(d,CW);need(L.length*3.3+1);doc.text(L,M,y+2);y+=L.length*3.3+0.6;}doc.setFont('helvetica','normal');doc.setTextColor(20,32,43);
+  const n=doc.getNumberOfPages();for(let i=1;i<=n;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(93,107,120);doc.text('MODAPTS - World Class Manufacturing Studio',M,272);doc.text((es?'Página ':'Page ')+i+(es?' de ':' of ')+n,PW-M,272,{align:'right'});}
   return doc;}
 window.__pdf={multiPDF,wastePages,vaOf,comparePDF,idleOf,makePDF,describe,stdChartImg,rowsFor,conclusions,methodRows,times,defs};
 })();
@@ -2603,7 +2632,7 @@ $('#cmpXls').onclick = () => { if (!CMP.last) return; if (!window.XLSX) { msg(L(
   dl(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), cmpName('xlsx')); };
 $('#cmpCopy').onclick = async () => { if (!CMP.last) return; try { await navigator.clipboard.writeText(cmpTable().map(r => r.join('\t')).join('\n')); msg(L('Tabla copiada: pégala en Excel', 'Table copied: paste it into Excel')); } catch (e) { msg(L('No se pudo copiar en este navegador', 'Could not copy in this browser')); } };
 $('#cmpPdf').onclick = () => { if (!CMP.last) return; if (!window.jspdf || !window.__pdf.comparePDF) { msg(L('No cargó la librería PDF', 'The PDF library did not load')); return; }
-  CMP.last.rowsGood = cmpRows().map(r => r.good); const doc = window.__pdf.comparePDF(CMP.last, cmpTable(), cmpConclusions(), cmpWarnings(), LANG()); dl(doc.output('blob'), cmpName('pdf')); };
+  CMP.last.rows = cmpRows(); CMP.last.rowsGood = CMP.last.rows.map(r => r.good); const doc = window.__pdf.comparePDF(CMP.last, cmpTable(), cmpConclusions(), cmpWarnings(), LANG()); dl(doc.output('blob'), cmpName('pdf')); };
 window.__langHooks.push(() => { if (!$('#cmpView').classList.contains('hide')) cmpFill(); if (CMP.last) { const m = CMP.last; m.mA = metricsOf(m.a, m.rA); m.mB = metricsOf(m.b, m.rB); cmpRender(); } });
 { const _rl = renderList; renderList = function () { _rl.apply(this, arguments); if (!$('#cmpView').classList.contains('hide')) cmpFill(); }; } // la lista de comparar se llena cuando cargan las sesiones
 window.__cmp = { setMode, freshOf, metricsOf, rows: () => CMP.last && cmpRows(), conclusions: () => CMP.last && cmpConclusions(), warnings: () => CMP.last && cmpWarnings(), get last() { return CMP.last; } };
